@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Room</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+            color: #333;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 15px;
+        }
+        h1 {
+            color: white;
+            margin-bottom: 20px;
+            text-shadow: 1px 1px 3px rgba(0,0,0,0.2);
+            font-size: 28px;
+            text-align: center;
+        }
+        .chat-container {
+            display: flex;
+            flex-direction: row;
+            gap: 20px;
+            height: calc(100vh - 170px);
+            animation: fadeIn 0.5s ease;
+        }
+        .room-list {
+            width: 250px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            padding: 15px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            overflow-y: auto;
+            transition: all 0.3s ease;
+            flex-shrink: 0;
+        }
+        .room-list:hover {
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
+        }
+        .room-list h2 {
+            margin-top: 0;
+            padding-bottom: 12px;
+            border-bottom: 2px solid rgba(106, 17, 203, 0.2);
+            color: #6a11cb;
+            font-size: 20px;
+        }
+        .room-list ul {
+            list-style-type: none;
+            padding: 0;
+            margin: 0;
+        }
+        .room-list li {
+            padding: 12px;
+            margin-bottom: 8px;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+        .room-list li:last-child {
+            margin-bottom: 0;
+        }
+        .room-list li a {
+            color: #444;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 15px;
+            display: block;
+            transition: all 0.3s ease;
+            word-break: break-word;
+        }
+        .room-list li:hover {
+            background: rgba(106, 17, 203, 0.08);
+        }
+        .room-list li a:hover {
+            color: #6a11cb;
+        }
+        .room-list .online {
+            border-left: 4px solid #00d1b2;
+            background: rgba(0, 209, 178, 0.08);
+        }
+        .room-list .offline {
+            border-left: 4px solid #ff3860;
+            background: rgba(255, 56, 96, 0.08);
+        }
+        .room-list .active {
+            background: rgba(106, 17, 203, 0.15);
+            box-shadow: 0 3px 10px rgba(106, 17, 203, 0.1);
+        }
+        .status {
+            font-size: 11px;
+            padding: 3px 6px;
+            border-radius: 10px;
+            font-weight: bold;
+            display: inline-block;
+            margin-top: 5px;
+        }
+        .online .status {
+            color: #00d1b2;
+            background: rgba(0, 209, 178, 0.15);
+        }
+        .offline .status {
+            color: #ff3860;
+            background: rgba(255, 56, 96, 0.15);
+        }
+        .chat-box {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            min-width: 0; /* Fix for flexbox text overflow */
+        }
+        .chat-box:hover {
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
+        }
+        .chat-header {
+            padding: 15px;
+            border-bottom: 2px solid rgba(106, 17, 203, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: white;
+        }
+        .chat-header h2 {
+            margin: 0;
+            color: #6a11cb;
+            font-size: 20px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .messages {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+            background: rgba(250, 250, 250, 0.8);
+        }
+        .message {
+            margin-bottom: 12px;
+            padding: 12px;
+            border-radius: 12px;
+            background: white;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+            position: relative;
+            transition: all 0.3s ease;
+            animation: slideIn 0.3s ease;
+            word-wrap: break-word;
+        }
+        .message:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.08);
+        }
+        .message:nth-child(odd) {
+            background: rgba(106, 17, 203, 0.05);
+            margin-left: 20px;
+            margin-right: 5px;
+        }
+        .message:nth-child(even) {
+            background: white;
+            margin-right: 20px;
+            margin-left: 5px;
+        }
+        .username {
+            font-weight: bold;
+            color: #6a11cb;
+            font-size: 14px;
+            margin-right: 5px;
+            display: inline-block;
+        }
+        .time {
+            color: #888;
+            font-size: 11px;
+            display: block;
+            margin-top: 5px;
+            text-align: right;
+        }
+        .text {
+            margin-top: 8px;
+            font-size: 14px;
+            line-height: 1.5;
+            display: block;
+        }
+        .message-form {
+            display: flex;
+            padding: 12px;
+            border-top: 2px solid rgba(106, 17, 203, 0.1);
+            background: white;
+        }
+        .message-input {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid rgba(106, 17, 203, 0.2);
+            border-radius: 8px;
+            background: white;
+            font-size: 14px;
+            transition: all 0.3s;
+            min-width: 0;
+        }
+        .message-input:focus {
+            outline: none;
+            border-color: #6a11cb;
+            box-shadow: 0 0 0 3px rgba(106, 17, 203, 0.2);
+        }
+        .send-button {
+            padding: 0 15px;
+            background: linear-gradient(45deg, #6a11cb, #2575fc);
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-left: 10px;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(106, 17, 203, 0.2);
+            white-space: nowrap;
+        }
+        .send-button:hover {
+            background: linear-gradient(45deg, #5900b3, #1e67e0);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(106, 17, 203, 0.3);
+        }
+        .nav {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            padding: 10px 0;
+        }
+        .nav a {
+            color: white;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 16px;
+            padding: 8px 15px;
+            border-radius: 8px;
+            transition: all 0.3s;
+            background: rgba(255, 255, 255, 0.2);
+        }
+        .nav a:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: translateY(-3px);
+        }
+        .empty-messages {
+            text-align: center;
+            color: #888;
+            padding: 40px 0;
+            font-size: 16px;
+            font-style: italic;
+        }
+        .mobile-menu-button {
+            display: none;
+            background: linear-gradient(45deg, #6a11cb, #2575fc);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        /* Media queries cho màn hình nhỏ */
+        @media (max-width: 768px) {
+            .container {
+                padding: 10px;
+            }
+            .chat-container {
+                flex-direction: column;
+                height: auto;
+            }
+            .room-list {
+                width: 100%;
+                margin-bottom: 15px;
+                max-height: 200px;
+            }
+            .chat-box {
+                height: calc(100vh - 350px);
+                min-height: 400px;
+            }
+            h1 {
+                font-size: 24px;
+                margin-bottom: 15px;
+            }
+            .room-list h2, .chat-header h2 {
+                font-size: 18px;
+            }
+            .mobile-menu-button {
+                display: block;
+            }
+            .room-list.mobile-hidden {
+                display: none;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .nav a {
+                font-size: 14px;
+                padding: 6px 12px;
+            }
+            .message {
+                padding: 10px;
+                margin-bottom: 10px;
+            }
+            .username {
+                font-size: 13px;
+            }
+            .text {
+                font-size: 13px;
+            }
+            .time {
+                font-size: 10px;
+            }
+            .message-form {
+                padding: 8px;
+            }
+            .message-input {
+                padding: 10px;
+                font-size: 13px;
+            }
+            .send-button {
+                padding: 0 10px;
+                font-size: 13px;
+            }
+            .chat-box {
+                min-height: 350px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="nav">
+            <a href="/">Home</a>
+            <a href="/chat">All Chat Rooms</a>
+        </div>
+        
+        <h1>Chat Rooms</h1>
+        
+        <button class="mobile-menu-button" id="toggleRooms">Show/Hide Room List</button>
+        
+        <div class="chat-container">
+            <div class="room-list" id="roomList">
+                <h2>Available Rooms</h2>
+                <ul>
+                    {{roomList}}
+                </ul>
+            </div>
+            
+            <div class="chat-box">
+                <div class="chat-header">
+                    <h2>{{roomName}}</h2>
+                </div>
+                
+                <div class="messages">
+                    {{messages}}
+                </div>
+                
+                <div class="message-form-container">
+                    {{messageForm}}
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // JavaScript để toggle hiển thị danh sách phòng trên thiết bị di động
+        document.addEventListener('DOMContentLoaded', function() {
+            const toggleButton = document.getElementById('toggleRooms');
+            const roomList = document.getElementById('roomList');
+            
+            toggleButton.addEventListener('click', function() {
+                roomList.classList.toggle('mobile-hidden');
+            });
+            
+            // Auto-scroll to bottom of messages
+            const messagesContainer = document.querySelector('.messages');
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        });
+    </script>
+</body>
+</html>
