@@ -7,6 +7,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Net.WebSockets;
+using System.Threading;
 
 namespace SocketWebServer
 {
@@ -44,6 +46,9 @@ namespace SocketWebServer
             
             // Đăng ký các route
             RegisterRoutes();
+            
+            // Đăng ký các route WebSocket
+            RegisterWebSocketRoutes();
         }
 
         private void RegisterRoutes()
@@ -53,6 +58,44 @@ namespace SocketWebServer
             new LoginControllerBuilder().BuildAndAddTo(_router);
             new RegisterControllerBuilder().BuildAndAddTo(_router);
             new ChatControllerBuilder().BuildAndAddTo(_router);
+        }
+        
+        private void RegisterWebSocketRoutes()
+        {
+            // Đăng ký WebSocket route cho chat
+            _router.AddWebSocketRoute("/ws/chat", async (request, webSocket) => {
+                string clientId = request.ClientId;
+                
+                // Thêm kết nối WebSocket vào quản lý
+                WebSocketHandler.Instance.AddSocket(clientId, webSocket);
+                
+                // Xử lý các tin nhắn từ client
+                try
+                {
+                    byte[] buffer = new byte[4096];
+                    while (webSocket.State == WebSocketState.Open)
+                    {
+                        var result = await webSocket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+                        
+                        if (result.MessageType == WebSocketMessageType.Text)
+                        {
+                            string message = Encoding.UTF8.GetString(buffer, 0, result.Count);
+                            await WebSocketHandler.Instance.HandleMessageAsync(clientId, message);
+                        }
+                        else if (result.MessageType == WebSocketMessageType.Close)
+                        {
+                            await webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Connection closed by client", CancellationToken.None);
+                            WebSocketHandler.Instance.RemoveSocket(clientId);
+                            break;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"WebSocket error: {ex.Message}");
+                    WebSocketHandler.Instance.RemoveSocket(clientId);
+                }
+            });
         }
 
         public async Task StartAsync()
@@ -116,6 +159,13 @@ namespace SocketWebServer
                         httpRequest.ClientId = httpRequest.Cookies["client_id"];
                     }
     
+                    // Kiểm tra xem đây có phải là yêu cầu WebSocket không
+                    if (httpRequest.IsWebSocketRequest && _router.IsWebSocketRoute(httpRequest.Path))
+                    {
+                        await HandleWebSocketRequestAsync(client, httpRequest);
+                        return;
+                    }
+                    
                     // Tạo đối tượng phản hồi
                     HttpResponse httpResponse = new HttpResponse();
                     
@@ -160,6 +210,55 @@ namespace SocketWebServer
                     await stream.WriteAsync(errorData, 0, errorData.Length);
                 }
             }
+        }
+        
+        // Xử lý yêu cầu WebSocket
+        private async Task HandleWebSocketRequestAsync(TcpClient client, HttpRequest httpRequest)
+        {
+            try
+            {
+                // Lấy WebSocket handler
+                var webSocketHandler = _router.GetWebSocketHandler(httpRequest.Path);
+                if (webSocketHandler == null)
+                {
+                    throw new Exception("WebSocket handler not found");
+                }
+                
+                // Gửi phản hồi WebSocket handshake
+                string key = httpRequest.Headers["Sec-WebSocket-Key"];
+                string acceptKey = ComputeWebSocketAcceptKey(key);
+                
+                string handshakeResponse = 
+                    "HTTP/1.1 101 Switching Protocols\r\n" +
+                    "Upgrade: websocket\r\n" +
+                    "Connection: Upgrade\r\n" +
+                    $"Sec-WebSocket-Accept: {acceptKey}\r\n\r\n";
+                
+                byte[] responseData = Encoding.UTF8.GetBytes(handshakeResponse);
+                await client.GetStream().WriteAsync(responseData, 0, responseData.Length);
+                
+                // Chuyển đổi TcpClient thành WebSocket
+                var webSocket = WebSocket.CreateFromStream(client.GetStream(), true, null, TimeSpan.FromMinutes(30));
+                
+                // Gọi handler xử lý WebSocket
+                await webSocketHandler(httpRequest, webSocket);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error handling WebSocket request: {ex.Message}");
+                string errorResponse = "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/html\r\n\r\n<h1>500 - Internal Server Error</h1><p>WebSocket error: " + ex.Message + "</p>";
+                byte[] errorData = Encoding.UTF8.GetBytes(errorResponse);
+                await client.GetStream().WriteAsync(errorData, 0, errorData.Length);
+            }
+        }
+        
+        // Tính toán Sec-WebSocket-Accept key
+        private string ComputeWebSocketAcceptKey(string secWebSocketKey)
+        {
+            const string webSocketGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+            string concatenated = secWebSocketKey + webSocketGuid;
+            byte[] sha1Hash = System.Security.Cryptography.SHA1.Create().ComputeHash(Encoding.UTF8.GetBytes(concatenated));
+            return Convert.ToBase64String(sha1Hash);
         }
     }
 }

@@ -1,22 +1,30 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using System.Net.WebSockets;
 
 namespace SocketWebServer
 {
     // Đại diện cho một handler xử lý một route cụ thể
     public delegate Task RouteHandlerDelegate(HttpRequest request, HttpResponse response);
+    
+    // Đại diện cho một handler xử lý một WebSocket route
+    public delegate Task WebSocketHandlerDelegate(HttpRequest request, WebSocket webSocket);
 
     // Lớp WebRouter định tuyến các request đến handler tương ứng
     public class WebRouter
     {
         private Dictionary<string, Dictionary<string, RouteHandlerDelegate>> _routes;
+        private Dictionary<string, WebSocketHandlerDelegate> _webSocketRoutes;
         
         public WebRouter()
         {
             _routes = new Dictionary<string, Dictionary<string, RouteHandlerDelegate>>(StringComparer.OrdinalIgnoreCase);
             _routes["GET"] = new Dictionary<string, RouteHandlerDelegate>(StringComparer.OrdinalIgnoreCase);
             _routes["POST"] = new Dictionary<string, RouteHandlerDelegate>(StringComparer.OrdinalIgnoreCase);
+            
+            // Thêm dictionary cho WebSocket routes
+            _webSocketRoutes = new Dictionary<string, WebSocketHandlerDelegate>(StringComparer.OrdinalIgnoreCase);
         }
         
         public void AddRoute(string method, string path, RouteHandlerDelegate handler)
@@ -28,6 +36,30 @@ namespace SocketWebServer
             
             _routes[method][path] = handler;
             Console.WriteLine($"Route registered: {method} {path}");
+        }
+        
+        // Thêm phương thức để đăng ký WebSocket route
+        public void AddWebSocketRoute(string path, WebSocketHandlerDelegate handler)
+        {
+            _webSocketRoutes[path] = handler;
+            Console.WriteLine($"WebSocket route registered: {path}");
+        }
+        
+        // Kiểm tra xem path có phải là WebSocket route không
+        public bool IsWebSocketRoute(string path)
+        {
+            return _webSocketRoutes.ContainsKey(path);
+        }
+        
+        // Lấy WebSocket handler cho một path
+        public WebSocketHandlerDelegate? GetWebSocketHandler(string path)
+        {
+            if (_webSocketRoutes.TryGetValue(path, out var handler))
+            {
+                return handler;
+            }
+            
+            return null;
         }
         
         public async Task RouteAsync(HttpRequest request, HttpResponse response)

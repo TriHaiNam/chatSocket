@@ -20,6 +20,9 @@ namespace SocketWebServer
         public string ClientIpAddress { get; set; } = string.Empty;
         public string ClientId { get; set; } = string.Empty; // Có thể là cookie hoặc ID tạm thời
         public string UserAgent { get; set; } = string.Empty;
+        
+        // Thêm trường để kiểm tra yêu cầu WebSocket
+        public bool IsWebSocketRequest { get; set; } = false;
 
         public HttpRequest()
         {
@@ -142,10 +145,16 @@ namespace SocketWebServer
                         ParseCookies(value, request.Cookies);
                     }
                     
-                    // Lưu User-Agent nếu có
                     if (key.Equals("User-Agent", StringComparison.OrdinalIgnoreCase))
                     {
                         request.UserAgent = value;
+                    }
+                    
+                    // Kiểm tra yêu cầu WebSocket
+                    if (key.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) && 
+                        value.Equals("websocket", StringComparison.OrdinalIgnoreCase))
+                    {
+                        request.IsWebSocketRequest = true;
                     }
                 }
                 i++;

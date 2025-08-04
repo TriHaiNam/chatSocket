@@ -27,7 +27,7 @@ namespace SocketWebServer
     // Singleton để quản lý danh sách người dùng đang trực tuyến
     public class ActiveUsers
     {
-        private static ActiveUsers _instance;
+        private static ActiveUsers? _instance;
         private static readonly object _lock = new object();
         
         private ConcurrentDictionary<string, ActiveUser> _users; // Thread-safe dictionary

@@ -258,16 +258,50 @@
             font-size: 16px;
             font-style: italic;
         }
-        .mobile-menu-button {
-            display: none;
-            background: linear-gradient(45deg, #6a11cb, #2575fc);
-            color: white;
-            border: none;
+        /* Thêm các kiểu cho thông báo người dùng */
+        .user-notification {
+            background-color: rgba(106, 17, 203, 0.1);
+            padding: 8px 12px;
             border-radius: 8px;
-            padding: 10px;
-            margin-bottom: 15px;
-            font-weight: bold;
-            cursor: pointer;
+            text-align: center;
+            margin: 5px 0;
+            font-style: italic;
+            animation: fadeIn 0.3s ease;
+        }
+        
+        /* Thêm kiểu cho các nút trạng thái */
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        
+        .status-online {
+            background-color: #00d1b2;
+            box-shadow: 0 0 5px rgba(0, 209, 178, 0.5);
+        }
+        
+        .status-offline {
+            background-color: #ff3860;
+            box-shadow: 0 0 5px rgba(255, 56, 96, 0.5);
+        }
+        
+        /* Thêm chỉ báo đang nhập */
+        .typing-indicator {
+            display: none;
+            color: #888;
+            font-style: italic;
+            padding: 5px 10px;
+            font-size: 12px;
+        }
+        
+        .online-users {
+            font-size: 12px;
+            color: #00d1b2;
+            display: flex;
+            align-items: center;
         }
         @keyframes fadeIn {
             from { opacity: 0; transform: translateY(-20px); }
@@ -368,10 +402,15 @@
             <div class="chat-box">
                 <div class="chat-header">
                     <h2>{{roomName}}</h2>
+                    <div class="online-users" id="onlineUsersCount"></div>
                 </div>
                 
-                <div class="messages">
+                <div class="messages" id="messages">
                     {{messages}}
+                </div>
+                
+                <div class="typing-indicator" id="typingIndicator">
+                    Someone is typing...
                 </div>
                 
                 <div class="message-form-container">
@@ -382,6 +421,11 @@
     </div>
     
     <script>
+        // Thông tin người dùng
+        const username = "{{username}}";
+        const clientId = "{{clientId}}";
+        const roomId = "{{roomId}}";
+        
         // JavaScript để toggle hiển thị danh sách phòng trên thiết bị di động
         document.addEventListener('DOMContentLoaded', function() {
             const toggleButton = document.getElementById('toggleRooms');
@@ -392,9 +436,213 @@
             });
             
             // Auto-scroll to bottom of messages
-            const messagesContainer = document.querySelector('.messages');
+            const messagesContainer = document.querySelector('#messages');
             messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            
+            // Khởi tạo WebSocket khi có roomId
+            if (roomId) {
+                initWebSocket();
+                
+                // Xử lý form tin nhắn
+                const messageForm = document.getElementById('message-form');
+                const messageInput = document.getElementById('message-input');
+                
+                if (messageForm) {
+                    messageForm.addEventListener('submit', function(event) {
+                        event.preventDefault();
+                        
+                        const message = messageInput.value.trim();
+                        if (message) {
+                            console.log("Form submitted, sending message:", message);
+                            // Gửi tin nhắn qua WebSocket
+                            sendMessage(message);
+                            
+                            // Clear input field immediately
+                            messageInput.value = '';
+                        }
+                    });
+                    
+                    // Triển khai chức năng "đang nhập"
+                    let typingTimeout;
+                    messageInput.addEventListener('input', function() {
+                        sendTypingStatus(true);
+                        
+                        clearTimeout(typingTimeout);
+                        typingTimeout = setTimeout(function() {
+                            sendTypingStatus(false);
+                        }, 1000);
+                    });
+                }
+            }
+            
+            // Cập nhật trạng thái phòng chat định kỳ
+            setInterval(updateRoomStatuses, 10000);
         });
+        
+        let socket;
+        
+        function initWebSocket() {
+            // Kết nối WebSocket
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws/chat`;
+            
+            socket = new WebSocket(wsUrl);
+            
+            socket.onopen = function() {
+                console.log('WebSocket connected');
+                
+                // Thông báo tham gia phòng chat
+                if (roomId) {
+                    socket.send(JSON.stringify({
+                        type: 'join_room',
+                        roomId: roomId,
+                        username: username,
+                        content: '',
+                        timestamp: new Date()
+                    }));
+                }
+            };
+            
+            socket.onmessage = function(event) {
+                console.log("WebSocket message received:", event.data);
+                const data = JSON.parse(event.data);
+                console.log("Parsed message data:", data);
+                
+                switch (data.type) {
+                    case 'new_message':
+                        console.log("Processing new message:", data);
+                        addMessage(data);
+                        break;
+                    case 'user_joined':
+                        addUserNotification(data.username + ' has joined the room');
+                        break;
+                    case 'user_left':
+                        addUserNotification(data.username + ' has left the room');
+                        break;
+                    case 'typing':
+                        updateTypingStatus(data.username, data.content === 'true');
+                        break;
+                    case 'room_status':
+                        updateRoomStatus(data.roomId, data.content === 'online');
+                        break;
+                }
+            };
+            
+            socket.onclose = function() {
+                console.log('WebSocket disconnected');
+                
+                // Thử kết nối lại sau 2 giây
+                setTimeout(initWebSocket, 2000);
+            };
+            
+            socket.onerror = function(error) {
+                console.error('WebSocket error:', error);
+            };
+        }
+        
+        function sendMessage(message) {
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                const messageData = {
+                    type: 'send_message',
+                    roomId: roomId,
+                    username: username,
+                    content: message,
+                    timestamp: new Date()
+                };
+                console.log("Sending message:", messageData);
+                socket.send(JSON.stringify(messageData));
+            } else {
+                console.error("WebSocket not open, message not sent");
+            }
+        }
+        
+        function sendTypingStatus(isTyping) {
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({
+                    type: 'typing',
+                    roomId: roomId,
+                    username: username,
+                    content: isTyping ? 'true' : 'false',
+                    timestamp: new Date()
+                }));
+            }
+        }
+        
+        function addMessage(data) {
+            console.log("Adding message to UI:", data);
+            const messagesContainer = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('message');
+            messageDiv.innerHTML = `
+                <span class="username">${data.username}:</span>
+                <span class="text">${data.content}</span>
+                <span class="time">${formatTime(new Date(data.timestamp))}</span>
+            `;
+            
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+        
+        function addUserNotification(text) {
+            const messagesContainer = document.getElementById('messages');
+            const notificationDiv = document.createElement('div');
+            notificationDiv.classList.add('user-notification');
+            notificationDiv.textContent = text;
+            
+            messagesContainer.appendChild(notificationDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+        
+        function updateTypingStatus(user, isTyping) {
+            const typingIndicator = document.getElementById('typingIndicator');
+            
+            if (user !== username) {
+                if (isTyping) {
+                    typingIndicator.textContent = `${user} is typing...`;
+                    typingIndicator.style.display = 'block';
+                } else {
+                    typingIndicator.style.display = 'none';
+                }
+            }
+        }
+        
+        function updateRoomStatus(roomId, isOnline) {
+            const roomItems = document.querySelectorAll('.room-list li');
+            
+            roomItems.forEach(item => {
+                const link = item.querySelector('a');
+                const href = link.getAttribute('href');
+                
+                if (href.includes(`/chat/${roomId}`)) {
+                    item.classList.remove('online', 'offline');
+                    item.classList.add(isOnline ? 'online' : 'offline');
+                    
+                    const statusSpan = item.querySelector('.status');
+                    if (statusSpan) {
+                        statusSpan.textContent = isOnline ? '(online)' : '(offline)';
+                    }
+                }
+            });
+        }
+        
+        async function updateRoomStatuses() {
+            try {
+                const response = await fetch('/api/chatrooms/status');
+                if (response.ok) {
+                    const data = await response.json();
+                    
+                    data.forEach(room => {
+                        updateRoomStatus(room.id, room.online);
+                    });
+                }
+            } catch (error) {
+                console.error('Error fetching room statuses:', error);
+            }
+        }
+        
+        function formatTime(date) {
+            return date.toTimeString().split(' ')[0];
+        }
     </script>
 </body>
 </html>

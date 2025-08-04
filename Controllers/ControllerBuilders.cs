@@ -3,6 +3,8 @@ using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
 
 namespace SocketWebServer
 {
@@ -211,11 +213,22 @@ namespace SocketWebServer
                     roomListHtml.AppendLine($"<li class='{status}'><a href='/chat/{room.Id}'>{room.Name}</a> <span class='status'>({status})</span></li>");
                 }
                 
+                // Lấy username từ token
+                string username = "Anonymous";
+                if (request.Cookies.ContainsKey("auth_token"))
+                {
+                    string token = request.Cookies["auth_token"];
+                    string decodedToken = Encoding.UTF8.GetString(Convert.FromBase64String(token));
+                    username = decodedToken.Split(':')[0];
+                }
+                
                 // Sử dụng template chung nhưng với nội dung mặc định
                 html = html.Replace("{{roomList}}", roomListHtml.ToString())
                           .Replace("{{roomName}}", "Select a chat room")
                           .Replace("{{messages}}", "<div class='empty-messages'>Select a room to start chatting</div>")
-                          .Replace("{{messageForm}}", ""); // Không hiển thị form khi chưa chọn phòng
+                          .Replace("{{messageForm}}", "") // Không hiển thị form khi chưa chọn phòng
+                          .Replace("{{username}}", username) // Thêm username để sử dụng trong WebSocket
+                          .Replace("{{clientId}}", request.ClientId); // Thêm clientId để sử dụng trong WebSocket
                 
                 response.SetContent(html, "text/html");
             });
@@ -266,13 +279,6 @@ namespace SocketWebServer
                     messagesHtml.AppendLine("<div class='empty-messages'>No messages yet. Start the conversation!</div>");
                 }
                 
-                // Tạo form gửi tin nhắn
-                string messageFormHtml = $@"
-                <form class='message-form' action='/chat/{chatRoom.Id}' method='post'>
-                    <input type='text' name='message' class='message-input' placeholder='Type your message...' required>
-                    <button type='submit' class='send-button'>Send</button>
-                </form>";
-                
                 // Lấy username từ token
                 string username = "Anonymous";
                 if (request.Cookies.ContainsKey("auth_token"))
@@ -282,10 +288,20 @@ namespace SocketWebServer
                     username = decodedToken.Split(':')[0];
                 }
                 
+                // Tạo form gửi tin nhắn
+                string messageFormHtml = $@"
+                <form class='message-form' id='message-form'>
+                    <input type='text' name='message' id='message-input' class='message-input' placeholder='Type your message...' required>
+                    <button type='submit' class='send-button'>Send</button>
+                </form>";
+                
                 html = html.Replace("{{roomList}}", roomListHtml.ToString())
                           .Replace("{{roomName}}", chatRoom.Name)
                           .Replace("{{messages}}", messagesHtml.ToString())
-                          .Replace("{{messageForm}}", messageFormHtml);
+                          .Replace("{{messageForm}}", messageFormHtml)
+                          .Replace("{{username}}", username) // Thêm username để sử dụng trong WebSocket
+                          .Replace("{{clientId}}", request.ClientId) // Thêm clientId để sử dụng trong WebSocket
+                          .Replace("{{roomId}}", roomId); // Thêm roomId để sử dụng trong WebSocket
                 
                 response.SetContent(html, "text/html");
             });
@@ -321,11 +337,91 @@ namespace SocketWebServer
                 
                 if (chatRoom != null)
                 {
-                    chatRoom.AddMessage(new ChatMessage(username, message));
+                    var chatMessage = new ChatMessage(username, message);
+                    chatRoom.AddMessage(chatMessage);
                     await JsonStorage.Instance.UpdateChatRoomAsync(chatRoom);
+                    
+                    // Gửi tin nhắn realtime đến tất cả người dùng trong phòng
+                    await WebSocketHandler.Instance.BroadcastToRoomAsync(roomId, new WebSocketMessage
+                    {
+                        Type = "new_message",
+                        RoomId = roomId,
+                        Username = username,
+                        Content = message,
+                        Timestamp = DateTime.Now
+                    });
                 }
                 
                 response.Redirect($"/chat/{roomId}");
+            });
+            
+            // Thêm API để cập nhật trạng thái phòng chat
+            router.AddRoute("GET", "/api/chatrooms/status", async (request, response) => {
+                var chatRooms = await JsonStorage.Instance.GetChatRoomsAsync();
+                
+                var roomStatuses = chatRooms.Select(room => new {
+                    id = room.Id,
+                    name = room.Name,
+                    online = room.IsOnline()
+                }).ToList();
+                
+                string json = JsonSerializer.Serialize(roomStatuses);
+                response.SetContent(json, "application/json");
+            });
+            
+            // Thêm API để lấy danh sách người dùng đang hoạt động
+            router.AddRoute("GET", "/api/users/active", async (request, response) => {
+                var activeUsers = ActiveUsers.Instance.GetActiveUsers();
+                
+                var usersList = activeUsers.Select(user => new {
+                    username = user.Username,
+                    lastActivity = user.LastActivity
+                }).ToList();
+                
+                string json = JsonSerializer.Serialize(usersList);
+                response.SetContent(json, "application/json");
+            });
+            
+            // Đăng ký WebSocket route
+            router.AddWebSocketRoute("/ws/chat", async (request, webSocket) => {
+                string clientId = request.ClientId;
+                
+                // Thêm socket mới vào WebSocketHandler
+                WebSocketHandler.Instance.AddSocket(clientId, webSocket);
+                
+                var buffer = new byte[4096];
+                var receiveResult = await webSocket.ReceiveAsync(
+                    new ArraySegment<byte>(buffer), CancellationToken.None);
+                
+                try
+                {
+                    while (!receiveResult.CloseStatus.HasValue)
+                    {
+                        // Xử lý tin nhắn nhận được
+                        string message = Encoding.UTF8.GetString(buffer, 0, receiveResult.Count);
+                        
+                        // Xử lý tin nhắn
+                        await WebSocketHandler.Instance.HandleMessageAsync(clientId, message);
+                        
+                        // Nhận tin nhắn tiếp theo
+                        receiveResult = await webSocket.ReceiveAsync(
+                            new ArraySegment<byte>(buffer), CancellationToken.None);
+                    }
+                    
+                    // Đóng kết nối
+                    await webSocket.CloseAsync(
+                        receiveResult.CloseStatus.Value,
+                        receiveResult.CloseStatusDescription,
+                        CancellationToken.None);
+                    
+                    // Xóa socket khỏi danh sách
+                    WebSocketHandler.Instance.RemoveSocket(clientId);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"WebSocket error: {ex.Message}");
+                    WebSocketHandler.Instance.RemoveSocket(clientId);
+                }
             });
         }
     }
