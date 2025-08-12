@@ -41,6 +41,8 @@ namespace SocketWebServer
         public string StatusDescription { get; set; } = "OK";
         public Dictionary<string, string> Headers { get; set; }
         public string Body { get; set; } = "";
+    public bool HasBinaryBody { get; private set; } = false;
+    public byte[]? BinaryBody { get; private set; }
 
         public HttpResponse()
         {
@@ -55,6 +57,16 @@ namespace SocketWebServer
             Body = content;
             Headers["Content-Type"] = contentType;
             Headers["Content-Length"] = Encoding.UTF8.GetByteCount(content).ToString();
+            HasBinaryBody = false;
+            BinaryBody = null;
+        }
+
+        public void SetBinaryContent(byte[] data, string contentType)
+        {
+            BinaryBody = data;
+            HasBinaryBody = true;
+            Headers["Content-Type"] = contentType;
+            Headers["Content-Length"] = data.Length.ToString();
         }
 
         public void SetCookie(string name, string value, int expiresDays = 1, bool httpOnly = true)
@@ -78,6 +90,18 @@ namespace SocketWebServer
 
         public override string ToString()
         {
+            if (HasBinaryBody)
+            {
+                // Only return headers section; binary will be written separately
+                StringBuilder hs = new StringBuilder();
+                hs.AppendLine($"{Version} {StatusCode} {StatusDescription}");
+                foreach (var header in Headers)
+                {
+                    hs.AppendLine($"{header.Key}: {header.Value}");
+                }
+                hs.AppendLine();
+                return hs.ToString();
+            }
             StringBuilder sb = new StringBuilder();
             sb.AppendLine($"{Version} {StatusCode} {StatusDescription}");
 
@@ -118,13 +142,15 @@ namespace SocketWebServer
 
                 if (queryIndex >= 0)
                 {
-                    request.Path = fullPath.Substring(0, queryIndex);
+                    // Decode URL-encoded path (handles spaces, parentheses, unicode, etc.)
+                    request.Path = Uri.UnescapeDataString(fullPath.Substring(0, queryIndex));
                     string queryString = fullPath.Substring(queryIndex + 1);
                     ParseQueryString(queryString, request.QueryParams);
                 }
                 else
                 {
-                    request.Path = fullPath;
+                    // Decode URL-encoded path when no query string
+                    request.Path = Uri.UnescapeDataString(fullPath);
                 }
             }
 
@@ -171,7 +197,7 @@ namespace SocketWebServer
                     string contentType = request.Headers["Content-Type"];
                     if (contentType.StartsWith("application/x-www-form-urlencoded"))
                     {
-                        ParseQueryString(request.Body, request.FormData);
+                        ParseFormEncoded(request.Body, request.FormData);
                     }
                 }
             }
@@ -196,6 +222,31 @@ namespace SocketWebServer
                 else
                 {
                     output[Uri.UnescapeDataString(pair)] = string.Empty;
+                }
+            }
+        }
+
+        // Parse application/x-www-form-urlencoded where '+' represents space
+        private static void ParseFormEncoded(string body, Dictionary<string, string> output)
+        {
+            if (string.IsNullOrEmpty(body))
+                return;
+
+            foreach (string pair in body.Split('&'))
+            {
+                int equalsIndex = pair.IndexOf('=');
+                if (equalsIndex >= 0)
+                {
+                    string rawKey = pair.Substring(0, equalsIndex);
+                    string rawVal = pair.Substring(equalsIndex + 1);
+                    // Replace '+' with ' ' before percent-decoding per x-www-form-urlencoded spec
+                    string key = Uri.UnescapeDataString(rawKey.Replace('+', ' '));
+                    string value = Uri.UnescapeDataString(rawVal.Replace('+', ' '));
+                    output[key] = value;
+                }
+                else
+                {
+                    output[Uri.UnescapeDataString(pair.Replace('+', ' '))] = string.Empty;
                 }
             }
         }

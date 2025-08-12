@@ -13,6 +13,7 @@ namespace SocketWebServer
         public string UserAgent { get; set; }   // Thông tin trình duyệt
         public DateTime LastActivity { get; set; } // Thời điểm hoạt động gần nhất
         public string Username { get; set; }    // Username nếu đã đăng nhập
+    public string Avatar { get; set; } = string.Empty; // avatar file
         
         public ActiveUser(string id, string ipAddress, string userAgent)
         {
@@ -71,6 +72,14 @@ namespace SocketWebServer
             if (_users.TryGetValue(id, out var user))
             {
                 user.Username = username;
+            }
+        }
+
+        public void UpdateAvatar(string id, string avatar)
+        {
+            if (_users.TryGetValue(id, out var user))
+            {
+                user.Avatar = avatar;
             }
         }
         

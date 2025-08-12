@@ -1,8 +1,11 @@
 {
   "version": 2,
-  "dgSpecHash": "HLlRrqK9H/8=",
+  "dgSpecHash": "ldZDCCNRqc8=",
   "success": true,
-  "projectFilePath": "C:\\Users\\danny\\Desktop\\EnSoft\\File Bài Tập\\software Architecture\\aa\\test1.csproj",
-  "expectedPackageFiles": [],
+  "projectFilePath": "C:\\Users\\danny\\Desktop\\EnSoft\\FileBaiTap\\software Architecture\\aa\\test1.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\danny\\.nuget\\packages\\microsoft.win32.systemevents\\8.0.0\\microsoft.win32.systemevents.8.0.0.nupkg.sha512",
+    "C:\\Users\\danny\\.nuget\\packages\\system.drawing.common\\8.0.5\\system.drawing.common.8.0.5.nupkg.sha512"
+  ],
   "logs": []
 }

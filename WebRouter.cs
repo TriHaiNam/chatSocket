@@ -64,6 +64,7 @@ namespace SocketWebServer
         
         public async Task RouteAsync(HttpRequest request, HttpResponse response)
         {
+            string originalPath = request.Path;
             if (_routes.TryGetValue(request.Method, out var methodRoutes))
             {
                 string path = request.Path;
@@ -93,6 +94,85 @@ namespace SocketWebServer
             }
             
             // Nếu không tìm thấy route
+            // Thử phục vụ file tĩnh (hình ảnh) dưới thư mục img
+            if (request.Method == "GET" && originalPath.StartsWith("/img/", StringComparison.OrdinalIgnoreCase))
+            {
+                // URL-decode to support spaces and unicode in filenames
+                string rawFileName = originalPath.Substring(5);
+                string fileName = Uri.UnescapeDataString(rawFileName);
+                string imgRoot = Path.Combine(Directory.GetCurrentDirectory(), "img");
+                string fullPath = Path.Combine(imgRoot, fileName);
+                // Normalize and ensure the requested file is under img directory (prevent path traversal)
+                try
+                {
+                    string normalizedRoot = Path.GetFullPath(imgRoot);
+                    string normalizedPath = Path.GetFullPath(fullPath);
+                    if (!normalizedPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new UnauthorizedAccessException("Path traversal");
+                    }
+                }
+                catch
+                {
+                    // Fall through to 404 below
+                    fullPath = string.Empty;
+                }
+
+                if (!string.IsNullOrEmpty(fullPath) && File.Exists(fullPath))
+                {
+                    string ext = Path.GetExtension(fullPath).ToLower();
+                    string contentType = ext switch {
+                        ".png" => "image/png",
+                        ".jpg" => "image/jpeg",
+                        ".jpeg" => "image/jpeg",
+                        ".gif" => "image/gif",
+                        ".webp" => "image/webp",
+                        _ => "application/octet-stream"
+                    };
+                    byte[] bytes = File.ReadAllBytes(fullPath);
+                    response.SetBinaryContent(bytes, contentType);
+                    return;
+                }
+            }
+
+            // Thử phục vụ file tĩnh từ thư mục chatimg (bao gồm chatimg/processed/*)
+            if (request.Method == "GET" && originalPath.StartsWith("/chatimg/", StringComparison.OrdinalIgnoreCase))
+            {
+                string rawFileName = originalPath.Substring("/chatimg/".Length);
+                string fileName = Uri.UnescapeDataString(rawFileName);
+                string imgRoot = Path.Combine(Directory.GetCurrentDirectory(), "chatimg");
+                string fullPath = Path.Combine(imgRoot, fileName);
+                try
+                {
+                    string normalizedRoot = Path.GetFullPath(imgRoot);
+                    string normalizedPath = Path.GetFullPath(fullPath);
+                    if (!normalizedPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new UnauthorizedAccessException("Path traversal");
+                    }
+                }
+                catch
+                {
+                    fullPath = string.Empty;
+                }
+
+                if (!string.IsNullOrEmpty(fullPath) && File.Exists(fullPath))
+                {
+                    string ext = Path.GetExtension(fullPath).ToLower();
+                    string contentType = ext switch {
+                        ".png" => "image/png",
+                        ".jpg" => "image/jpeg",
+                        ".jpeg" => "image/jpeg",
+                        ".gif" => "image/gif",
+                        ".webp" => "image/webp",
+                        _ => "application/octet-stream"
+                    };
+                    byte[] bytes = File.ReadAllBytes(fullPath);
+                    response.SetBinaryContent(bytes, contentType);
+                    return;
+                }
+            }
+
             response.StatusCode = 404;
             response.StatusDescription = "Not Found";
             response.SetContent("<h1>404 - Page Not Found</h1>", "text/html");

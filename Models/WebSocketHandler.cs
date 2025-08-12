@@ -26,6 +26,9 @@ namespace SocketWebServer
         
         [JsonPropertyName("timestamp")]
         public DateTime Timestamp { get; set; } = DateTime.Now;
+
+    [JsonPropertyName("avatar")] 
+    public string Avatar { get; set; } = string.Empty;
     }
 
     // Quản lý các kết nối WebSocket
@@ -248,6 +251,18 @@ namespace SocketWebServer
                             Console.WriteLine($"Client {clientId} joining room {wsMessage.RoomId}");
                             // Cập nhật phòng chat cho client
                             SetClientRoom(clientId, wsMessage.RoomId);
+                            // Lấy avatar từ ActiveUsers nếu có
+                            var joinUser = ActiveUsers.Instance.GetActiveUsers().FirstOrDefault(u => u.Username == wsMessage.Username);
+                            string joinAvatar = joinUser?.Avatar ?? string.Empty;
+                            if (string.IsNullOrEmpty(joinAvatar))
+                            {
+                                // gán avatar ngẫu nhiên nếu thiếu
+                                joinAvatar = JsonStorage.Instance.GetRandomAvatarFilename();
+                                if (!string.IsNullOrEmpty(joinAvatar) && joinUser != null)
+                                {
+                                    ActiveUsers.Instance.UpdateAvatar(joinUser.Id, joinAvatar);
+                                }
+                            }
                             
                             // Thông báo cho tất cả người dùng trong phòng có người mới tham gia
                             await BroadcastToRoomAsync(wsMessage.RoomId, new WebSocketMessage
@@ -256,7 +271,8 @@ namespace SocketWebServer
                                 RoomId = wsMessage.RoomId,
                                 Username = wsMessage.Username,
                                 Content = $"{wsMessage.Username} has joined the room",
-                                Timestamp = DateTime.Now
+                                Timestamp = DateTime.Now,
+                                Avatar = joinAvatar
                             });
                             break;
                             
@@ -266,7 +282,18 @@ namespace SocketWebServer
                             var chatRoom = await JsonStorage.Instance.GetChatRoomByIdAsync(wsMessage.RoomId);
                             if (chatRoom != null)
                             {
-                                chatRoom.AddMessage(new ChatMessage(wsMessage.Username, wsMessage.Content));
+                                // Lấy avatar hiện tại của user nếu có trong ActiveUsers
+                                var activeUser = ActiveUsers.Instance.GetActiveUsers().FirstOrDefault(u => u.Username == wsMessage.Username);
+                                string avatarFile = activeUser?.Avatar ?? string.Empty;
+                                if (string.IsNullOrEmpty(avatarFile))
+                                {
+                                    avatarFile = JsonStorage.Instance.GetRandomAvatarFilename();
+                                    if (!string.IsNullOrEmpty(avatarFile) && activeUser != null)
+                                    {
+                                        ActiveUsers.Instance.UpdateAvatar(activeUser.Id, avatarFile);
+                                    }
+                                }
+                                chatRoom.AddMessage(new ChatMessage(wsMessage.Username, wsMessage.Content, avatarFile));
                                 await JsonStorage.Instance.UpdateChatRoomAsync(chatRoom);
                                 
                                 Console.WriteLine($"Broadcasting message to room {wsMessage.RoomId}");
@@ -277,7 +304,8 @@ namespace SocketWebServer
                                     RoomId = wsMessage.RoomId,
                                     Username = wsMessage.Username,
                                     Content = wsMessage.Content,
-                                    Timestamp = DateTime.Now
+                                    Timestamp = DateTime.Now,
+                                    Avatar = avatarFile
                                 });
                                 Console.WriteLine($"Broadcast complete for message in room {wsMessage.RoomId}");
                             }
@@ -288,6 +316,16 @@ namespace SocketWebServer
                             break;
                             
                         case "typing":
+                            var typingUser = ActiveUsers.Instance.GetActiveUsers().FirstOrDefault(u => u.Username == wsMessage.Username);
+                            string typingAvatar = typingUser?.Avatar ?? string.Empty;
+                            if (string.IsNullOrEmpty(typingAvatar))
+                            {
+                                typingAvatar = JsonStorage.Instance.GetRandomAvatarFilename();
+                                if (!string.IsNullOrEmpty(typingAvatar) && typingUser != null)
+                                {
+                                    ActiveUsers.Instance.UpdateAvatar(typingUser.Id, typingAvatar);
+                                }
+                            }
                             // Gửi trạng thái đang nhập đến tất cả người dùng trong phòng
                             await BroadcastToRoomAsync(wsMessage.RoomId, new WebSocketMessage
                             {
@@ -295,7 +333,8 @@ namespace SocketWebServer
                                 RoomId = wsMessage.RoomId,
                                 Username = wsMessage.Username,
                                 Content = wsMessage.Content,
-                                Timestamp = DateTime.Now
+                                Timestamp = DateTime.Now,
+                                Avatar = typingAvatar
                             });
                             break;
                     }

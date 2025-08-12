@@ -26,3 +26,22 @@ C:\Users\danny\Desktop\EnSoft\File Bài Tập\software Architecture\aa\obj\Debug
 C:\Users\danny\Desktop\EnSoft\File Bài Tập\software Architecture\aa\obj\Debug\net9.0\test1.pdb
 C:\Users\danny\Desktop\EnSoft\File Bài Tập\software Architecture\aa\obj\Debug\net9.0\test1.genruntimeconfig.cache
 C:\Users\danny\Desktop\EnSoft\File Bài Tập\software Architecture\aa\obj\Debug\net9.0\ref\test1.dll
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\bin\Debug\net9.0\test1.exe
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\bin\Debug\net9.0\test1.deps.json
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\bin\Debug\net9.0\test1.runtimeconfig.json
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\bin\Debug\net9.0\test1.dll
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\bin\Debug\net9.0\test1.pdb
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\obj\Debug\net9.0\test1.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\obj\Debug\net9.0\test1.AssemblyInfoInputs.cache
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\obj\Debug\net9.0\test1.AssemblyInfo.cs
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\obj\Debug\net9.0\test1.csproj.CoreCompileInputs.cache
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\obj\Debug\net9.0\test1.dll
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\obj\Debug\net9.0\refint\test1.dll
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\obj\Debug\net9.0\test1.pdb
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\obj\Debug\net9.0\test1.genruntimeconfig.cache
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\obj\Debug\net9.0\ref\test1.dll
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\bin\Debug\net9.0\Microsoft.Win32.SystemEvents.dll
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\bin\Debug\net9.0\System.Drawing.Common.dll
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\bin\Debug\net9.0\runtimes\win\lib\net8.0\Microsoft.Win32.SystemEvents.dll
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\obj\Debug\net9.0\test1.csproj.AssemblyReference.cache
+C:\Users\danny\Desktop\EnSoft\FileBaiTap\software Architecture\aa\obj\Debug\net9.0\test1.csproj.Up2Date

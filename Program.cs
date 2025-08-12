@@ -195,8 +195,17 @@ namespace SocketWebServer
                     await _router.RouteAsync(httpRequest, httpResponse);
     
                     // Gửi phản hồi
-                    byte[] responseData = Encoding.UTF8.GetBytes(httpResponse.ToString());
-                    await stream.WriteAsync(responseData, 0, responseData.Length);
+                    if (httpResponse.HasBinaryBody && httpResponse.BinaryBody != null)
+                    {
+                        byte[] headerBytes = Encoding.UTF8.GetBytes(httpResponse.ToString());
+                        await stream.WriteAsync(headerBytes, 0, headerBytes.Length);
+                        await stream.WriteAsync(httpResponse.BinaryBody, 0, httpResponse.BinaryBody.Length);
+                    }
+                    else
+                    {
+                        byte[] responseData = Encoding.UTF8.GetBytes(httpResponse.ToString());
+                        await stream.WriteAsync(responseData, 0, responseData.Length);
+                    }
                     
                     // Dọn dẹp người dùng không hoạt động
                     ActiveUsers.Instance.CleanupInactiveUsers();

@@ -7,6 +7,7 @@ namespace SocketWebServer
         public string Username { get; set; } = string.Empty;
         public string Message { get; set; } = string.Empty;
         public DateTime Time { get; set; }
+    public string Avatar { get; set; } = string.Empty;
         
         public ChatMessage() 
         {
@@ -17,6 +18,14 @@ namespace SocketWebServer
         {
             Username = username;
             Message = message;
+            Time = DateTime.Now;
+        }
+
+        public ChatMessage(string username, string message, string avatar)
+        {
+            Username = username;
+            Message = message;
+            Avatar = avatar;
             Time = DateTime.Now;
         }
     }

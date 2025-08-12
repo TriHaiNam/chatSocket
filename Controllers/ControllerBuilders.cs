@@ -105,6 +105,10 @@ namespace SocketWebServer
                     if (!string.IsNullOrEmpty(request.ClientId))
                     {
                         ActiveUsers.Instance.UpdateUsername(request.ClientId, username);
+                        if (!string.IsNullOrEmpty(user.Avatar))
+                        {
+                            ActiveUsers.Instance.UpdateAvatar(request.ClientId, user.Avatar);
+                        }
                     }
                     
                     response.Redirect("/chat");
@@ -184,6 +188,53 @@ namespace SocketWebServer
     {
         public void BuildAndAddTo(WebRouter router)
         {
+            // API: list available avatar images from /img
+            router.AddRoute("GET", "/api/assets/img", async (request, response) => {
+                var list = JsonStorage.Instance.ListImgFiles().ToList();
+                string json = JsonSerializer.Serialize(list);
+                response.SetContent(json, "application/json");
+                await Task.CompletedTask;
+            });
+
+            // API: list available background images from /chatimg
+            router.AddRoute("GET", "/api/assets/chatimg", async (request, response) => {
+                var list = JsonStorage.Instance.ListChatBgFiles().ToList();
+                string json = JsonSerializer.Serialize(list);
+                response.SetContent(json, "application/json");
+                await Task.CompletedTask;
+            });
+
+            // API: set avatar for current user (must be logged in)
+            router.AddRoute("POST", "/api/me/avatar", async (request, response) => {
+                if (!request.Cookies.ContainsKey("auth_token")) { response.StatusCode = 401; response.SetContent("Unauthorized", "text/plain"); return; }
+                string token = request.Cookies["auth_token"]; string decoded = Encoding.UTF8.GetString(Convert.FromBase64String(token)); string username = decoded.Split(':')[0];
+                string file = request.FormData.ContainsKey("file") ? request.FormData["file"] : string.Empty;
+                if (string.IsNullOrWhiteSpace(file)) { response.StatusCode = 400; response.SetContent("file required", "text/plain"); return; }
+                bool ok = await JsonStorage.Instance.SetUserAvatarAsync(username, file);
+                if (ok)
+                {
+                    if (!string.IsNullOrEmpty(request.ClientId)) ActiveUsers.Instance.UpdateAvatar(request.ClientId, file);
+                    response.SetContent("{\"ok\":true}", "application/json");
+                }
+                else
+                {
+                    response.StatusCode = 400; response.SetContent("{\"ok\":false}", "application/json");
+                }
+            });
+
+            // API: set chat background image (cookie)
+            router.AddRoute("POST", "/api/me/chatbg", async (request, response) => {
+                string file = request.FormData.ContainsKey("file") ? request.FormData["file"] : string.Empty;
+                if (string.IsNullOrWhiteSpace(file)) { response.StatusCode = 400; response.SetContent("file required", "text/plain"); return; }
+                // process to a 16:9 resized jpg under chatimg/processed and store relative path in cookie
+                // Normalize filename (remove any path) and process
+                string safeFile = Path.GetFileName(file);
+                var processedRel = JsonStorage.Instance.ProcessBackground(safeFile, 1600, 900);
+                var toStore = string.IsNullOrEmpty(processedRel) ? safeFile : processedRel; // fallback to original if processing failed
+                response.SetCookie("chat_bg", Uri.EscapeDataString(toStore), 30, false);
+                response.SetContent("{\"ok\":true}", "application/json");
+                await Task.CompletedTask;
+            });
             // Đăng ký route GET /chat
             router.AddRoute("GET", "/chat", async (request, response) => {
                 // Kiểm tra người dùng đã đăng nhập chưa
@@ -202,18 +253,7 @@ namespace SocketWebServer
                 }
                 
                 await JsonStorage.Instance.SaveChatRoomsAsync(chatRooms);
-                
-                string html = await File.ReadAllTextAsync("wwwroot/chat.html");
-                
-                // Tạo danh sách các phòng chat
-                StringBuilder roomListHtml = new StringBuilder();
-                foreach (var room in chatRooms)
-                {
-                    string status = room.IsOnline() ? "online" : "offline";
-                    roomListHtml.AppendLine($"<li class='{status}'><a href='/chat/{room.Id}'>{room.Name}</a> <span class='status'>({status})</span></li>");
-                }
-                
-                // Lấy username từ token
+                // Lấy username
                 string username = "Anonymous";
                 if (request.Cookies.ContainsKey("auth_token"))
                 {
@@ -221,15 +261,23 @@ namespace SocketWebServer
                     string decodedToken = Encoding.UTF8.GetString(Convert.FromBase64String(token));
                     username = decodedToken.Split(':')[0];
                 }
-                
-                // Sử dụng template chung nhưng với nội dung mặc định
-                html = html.Replace("{{roomList}}", roomListHtml.ToString())
-                          .Replace("{{roomName}}", "Select a chat room")
-                          .Replace("{{messages}}", "<div class='empty-messages'>Select a room to start chatting</div>")
-                          .Replace("{{messageForm}}", "") // Không hiển thị form khi chưa chọn phòng
-                          .Replace("{{username}}", username) // Thêm username để sử dụng trong WebSocket
-                          .Replace("{{clientId}}", request.ClientId); // Thêm clientId để sử dụng trong WebSocket
-                
+                // Chọn theme: ưu tiên query ?theme=..., sau đó cookie chat_theme
+                string theme = "light";
+                if (request.QueryParams.ContainsKey("theme")) theme = request.QueryParams["theme"]; else if (request.Cookies.ContainsKey("chat_theme")) theme = request.Cookies["chat_theme"];
+                // Ghi cookie nếu có query
+                if (request.QueryParams.ContainsKey("theme"))
+                {
+                    response.SetCookie("chat_theme", theme, 30, false);
+                }
+                string bg = request.Cookies.ContainsKey("chat_bg") ? Uri.UnescapeDataString(request.Cookies["chat_bg"]) : string.Empty;
+                var html = new Patterns.Builders.ChatPageBuilder()
+                    .WithTheme(theme)
+                    .WithBackground(bg)
+                    .WithRooms(chatRooms)
+                    .WithUser(username)
+                    .WithClient(request.ClientId)
+                    .ShowForm(false)
+                    .Build();
                 response.SetContent(html, "text/html");
             });
             
@@ -251,35 +299,23 @@ namespace SocketWebServer
                     response.SetContent("<h1>404 - Chat Room Not Found</h1>", "text/html");
                     return;
                 }
-                
-                // Đọc template HTML
-                string html = await File.ReadAllTextAsync("wwwroot/chat.html");
-                
-                // Tạo danh sách các phòng chat (sidebar)
-                StringBuilder roomListHtml = new StringBuilder();
-                var chatRooms = await JsonStorage.Instance.GetChatRoomsAsync();
-                foreach (var room in chatRooms)
+
+                // Đảm bảo tuân thủ yêu cầu: nếu phòng ở trạng thái offline thì xoá lịch sử
+                bool wasOffline = !chatRoom.IsOnline() && chatRoom.Messages.Count > 0;
+                if (wasOffline)
                 {
-                    string status = room.IsOnline() ? "online" : "offline";
-                    string activeClass = room.Id == roomId ? " active" : "";
-                    roomListHtml.AppendLine($"<li class='{status}{activeClass}'><a href='/chat/{room.Id}'>{room.Name}</a> <span class='status'>({status})</span></li>");
+                    chatRoom.ClearMessagesIfOffline();
+                    await JsonStorage.Instance.UpdateChatRoomAsync(chatRoom);
                 }
                 
-                // Tạo nội dung tin nhắn
-                StringBuilder messagesHtml = new StringBuilder();
-                if (chatRoom.Messages.Count > 0)
+                // Lấy theme: ưu tiên query rồi cookie
+                string theme = "light";
+                if (request.QueryParams.ContainsKey("theme")) theme = request.QueryParams["theme"]; else if (request.Cookies.ContainsKey("chat_theme")) theme = request.Cookies["chat_theme"];
+                if (request.QueryParams.ContainsKey("theme"))
                 {
-                    foreach (var msg in chatRoom.Messages)
-                    {
-                        messagesHtml.AppendLine($"<div class='message'><span class='username'>{msg.Username}:</span> <span class='text'>{msg.Message}</span><span class='time'>{msg.Time:HH:mm:ss}</span></div>");
-                    }
+                    response.SetCookie("chat_theme", theme, 30, false);
                 }
-                else
-                {
-                    messagesHtml.AppendLine("<div class='empty-messages'>No messages yet. Start the conversation!</div>");
-                }
-                
-                // Lấy username từ token
+                // Lấy username
                 string username = "Anonymous";
                 if (request.Cookies.ContainsKey("auth_token"))
                 {
@@ -287,22 +323,17 @@ namespace SocketWebServer
                     string decodedToken = Encoding.UTF8.GetString(Convert.FromBase64String(token));
                     username = decodedToken.Split(':')[0];
                 }
-                
-                // Tạo form gửi tin nhắn
-                string messageFormHtml = $@"
-                <form class='message-form' id='message-form'>
-                    <input type='text' name='message' id='message-input' class='message-input' placeholder='Type your message...' required>
-                    <button type='submit' class='send-button'>Send</button>
-                </form>";
-                
-                html = html.Replace("{{roomList}}", roomListHtml.ToString())
-                          .Replace("{{roomName}}", chatRoom.Name)
-                          .Replace("{{messages}}", messagesHtml.ToString())
-                          .Replace("{{messageForm}}", messageFormHtml)
-                          .Replace("{{username}}", username) // Thêm username để sử dụng trong WebSocket
-                          .Replace("{{clientId}}", request.ClientId) // Thêm clientId để sử dụng trong WebSocket
-                          .Replace("{{roomId}}", roomId); // Thêm roomId để sử dụng trong WebSocket
-                
+                var allRooms = await JsonStorage.Instance.GetChatRoomsAsync();
+                string bg2 = request.Cookies.ContainsKey("chat_bg") ? Uri.UnescapeDataString(request.Cookies["chat_bg"]) : string.Empty;
+                var html = new Patterns.Builders.ChatPageBuilder()
+                    .WithTheme(theme)
+                    .WithBackground(bg2)
+                    .WithRooms(allRooms)
+                    .WithActive(chatRoom)
+                    .WithUser(username)
+                    .WithClient(request.ClientId)
+                    .ShowForm(true)
+                    .Build();
                 response.SetContent(html, "text/html");
             });
             
@@ -380,6 +411,7 @@ namespace SocketWebServer
                 
                 string json = JsonSerializer.Serialize(usersList);
                 response.SetContent(json, "application/json");
+                await Task.CompletedTask; // tránh cảnh báo phương thức async không có await
             });
             
             // Đăng ký WebSocket route
